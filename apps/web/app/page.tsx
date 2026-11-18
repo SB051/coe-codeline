@@ -83,13 +83,15 @@ export default function Page() {
 
 function Login({ onLogin }: { onLogin: (m: Me) => void }) {
   const [id, setId] = useState('');
+  const [password, setPassword] = useState('');
+  const senior = id.startsWith('68');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr('');
-    try { onLogin(await api<Me>('/login', { method: 'POST', body: JSON.stringify({ id: id.trim() }) })); }
+    try { onLogin(await api<Me>('/login', { method: 'POST', body: JSON.stringify({ id: id.trim(), ...(senior && { password }) }) })); }
     catch (e) { setErr((e as { status?: number }).status === 422 ? 'รหัสนักศึกษาไม่ถูกต้อง' : (e as Error).message); }
     finally { setBusy(false); }
   }
@@ -103,8 +105,12 @@ function Login({ onLogin }: { onLogin: (m: Me) => void }) {
         <label htmlFor="sid" className="eyebrow">รหัสนักศึกษา</label>
         <input id="sid" inputMode="numeric" autoComplete="username" placeholder="68XXXXXXXX" value={id}
           onChange={e => setId(e.target.value.replace(/\D/g, '').slice(0, 11))} required minLength={8} />
+        {senior && <>
+          <label htmlFor="pw" className="eyebrow">รหัสผ่านรุ่นพี่</label>
+          <input id="pw" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
+        </>}
         {err && <p className="error" role="alert">{err}</p>}
-        <button className="btn" disabled={busy || id.length < 8}>{busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}</button>
+        <button className="btn" disabled={busy || id.length < 8 || (senior && !password)}>{busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}</button>
       </form>
     </main>
   );

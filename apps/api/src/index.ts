@@ -5,6 +5,9 @@ import { imageType } from './image';
 
 const SECRET = process.env.SESSION_SECRET;
 if (!SECRET || SECRET.length < 32) throw new Error('SESSION_SECRET must be set (>= 32 chars)');
+// Shared password for seniors (IDs starting with 68); juniors log in with ID only.
+const SENIOR_PASSWORD = process.env.SENIOR_PASSWORD;
+if (!SENIOR_PASSWORD) throw new Error('SENIOR_PASSWORD must be set');
 
 // Fixed Bangkok times, independent of the server's TZ.
 export const HINT_REVEAL = ['2026-11-20T09:00:00+07:00', '2026-11-28T09:00:00+07:00', '2026-12-05T09:00:00+07:00'].map(Date.parse);
@@ -79,11 +82,12 @@ export const app = new Elysia({ cookie: { secrets: SECRET, sign: ['sid'] } })
   .post('/login', async ({ body, cookie, request, server, status }) => {
     const ip = request.headers.get('cf-connecting-ip') ?? server?.requestIP(request)?.address ?? '?';
     if (limited(ip)) return status(429, { error: 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่' });
+    if (body.id.startsWith('68') && body.password !== SENIOR_PASSWORD) return status(401, { error: 'รหัสผ่านไม่ถูกต้อง' });
     const [hit] = await sql`SELECT 1 FROM pairs WHERE junior_id = ${body.id} OR senior_id = ${body.id} LIMIT 1`;
     if (!hit) return status(404, { error: 'ไม่พบรหัสนี้ในสายรหัส' });
     cookie.sid!.set({ value: body.id, httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: 60 * 60 * 24 * 30 });
     return me(body.id);
-  }, { body: t.Object({ id: ID }) })
+  }, { body: t.Object({ id: ID, password: t.Optional(t.String({ maxLength: 200 })) }) })
   .post('/logout', ({ cookie }) => { cookie.sid?.remove(); return {}; })
   .guard({ cookie: t.Cookie({ sid: t.Optional(t.String()) }) }, app => app
     .resolve(({ cookie: { sid }, status }) => {

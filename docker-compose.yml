@@ -26,6 +26,7 @@ services:
     environment:
       DATABASE_URL: postgres://codeline:${POSTGRES_PASSWORD}@db:5432/codeline
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET (openssl rand -hex 32)}
+      SENIOR_PASSWORD: ${SENIOR_PASSWORD:?set SENIOR_PASSWORD}
       SENIOR_REVEAL_AT: ${SENIOR_REVEAL_AT:-2026-12-05T18:00:00+07:00}
       NODE_ENV: production
       # Cloudflare R2 (S3 API) for image hints; empty = images disabled
