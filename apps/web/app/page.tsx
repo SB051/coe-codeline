@@ -9,7 +9,7 @@ type Me = {
   asJunior: { hints: Hint[]; senior: { id: string; name: string } | null } | null;
 };
 
-const MAX_IMAGE = 8 * 1024 * 1024;
+const MAX_IMAGE = 10 * 1024 * 1024;
 const imgSrc = (junior: string, i: number, h: NonNullable<Hint>) => `/api/hints/${junior}/${i}/image?v=${h.v}`;
 
 const ROMAN = ['I', 'II', 'III'];
@@ -187,7 +187,7 @@ function HintEditor({ junior, me, now, onChange }: { junior: Me['asSenior'][numb
   const save = () => run(api<Me>(`/hints/${junior.id}`, { method: 'PUT', body: JSON.stringify({ hints: draft }) }), [0, 1, 2]);
   function upload(i: number, file: File | undefined) {
     if (!file) return;
-    if (file.size > MAX_IMAGE) return setState({ kind: 'error', msg: 'รูปใหญ่เกิน 8 MB' });
+    if (file.size > MAX_IMAGE) return setState({ kind: 'error', msg: 'รูปใหญ่เกิน 10 MB' });
     const body = new FormData();
     body.append('file', file);
     run(api<Me>(`/hints/${junior.id}/${i}/image`, { method: 'POST', body }), [i]);

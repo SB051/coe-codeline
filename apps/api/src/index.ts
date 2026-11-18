@@ -16,7 +16,7 @@ const ID = t.String({ pattern: '^[0-9]{8,11}$' });
 // Literal strings, not t.Numeric: numeric param coercion throws in Elysia 1.4.32 on Bun 1.3.
 const HINT_PARAMS = t.Object({ junior: ID, idx: t.Union([t.Literal('0'), t.Literal('1'), t.Literal('2')]) });
 const MAX_HINT = 500;
-const MAX_IMAGE = 8 * 1024 * 1024;
+const MAX_IMAGE = 10 * 1024 * 1024;
 // Bun's s3 client reads S3_ENDPOINT/S3_BUCKET/S3_ACCESS_KEY_ID/S3_SECRET_ACCESS_KEY (Cloudflare R2).
 const IMAGES = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'].every(k => process.env[k]);
 
@@ -113,7 +113,7 @@ export const app = new Elysia({ cookie: { secrets: SECRET, sign: ['sid'] } })
       if (!IMAGES) return status(503, { error: 'ยังไม่เปิดให้อัปโหลดรูป' });
       const no = await editable(user, junior, idx);
       if (no) return status(no.code, { error: no.error });
-      if (file.size > MAX_IMAGE) return status(413, { error: 'รูปใหญ่เกิน 8 MB' });
+      if (file.size > MAX_IMAGE) return status(413, { error: 'รูปใหญ่เกิน 10 MB' });
       const bytes = new Uint8Array(await file.arrayBuffer()), type = imageType(bytes);
       if (!type) return status(415, { error: 'รองรับเฉพาะรูป JPG, PNG, WebP หรือ GIF' });
       // Random key: replacing never reuses a cached URL, and keys can't be guessed.
