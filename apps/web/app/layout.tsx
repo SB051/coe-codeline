@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   title: 'CoE Codeline — สายรหัสวิศวะคอม',
   description: 'คำใบ้สายรหัส วิศวกรรมคอมพิวเตอร์',
 };
-export const viewport: Viewport = { themeColor: '#0a0a0a' };
+export const viewport: Viewport = { themeColor: '#000000' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
