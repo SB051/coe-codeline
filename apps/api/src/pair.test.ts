@@ -1,17 +1,31 @@
 import { expect, test } from 'bun:test';
 import { parse, pair } from './pair';
 
-test('parse skips header/blank/invalid lines and keeps names with commas', () => {
-  expect(parse('id,name\n6701000001,ก ข\n\n6701000002,Doe, Jr.\n123')).toEqual([
-    { id: '6701000001', name: 'ก ข' },
-    { id: '6701000002', name: 'Doe, Jr.' },
+test('parse skips header/blank/invalid lines, keeps names with commas, reads capacity', () => {
+  expect(parse('id,name\n6701000001,ก ข\n\n6701000002,Doe, Jr.\n6701000003,ค ง,3\n6701000004,2\n123')).toEqual([
+    { id: '6701000001', name: 'ก ข', cap: 1 },
+    { id: '6701000002', name: 'Doe, Jr.', cap: 1 },
+    { id: '6701000003', name: 'ค ง', cap: 3 },
+    { id: '6701000004', name: '', cap: 2 },
   ]);
 });
 
+const people = (n: number, prefix: string, cap = 1) =>
+  Array.from({ length: n }, (_, i) => ({ id: `${prefix}${String(i).padStart(4, '0')}`, name: '', cap }));
+const load = (s: { id: string }[], rows: ReturnType<typeof pair>) => s.map(x => rows.filter(r => r.senior.id === x.id).length);
+
 test('every junior gets one senior, load is balanced', () => {
-  const s = [1, 2, 3].map(i => ({ id: `660000000${i}`, name: '' }));
-  const j = Array.from({ length: 10 }, (_, i) => ({ id: `67000000${String(i).padStart(2, '0')}`, name: '' }));
-  const rows = pair(s, j);
+  const s = people(3, '660000', 4), rows = pair(s, people(10, '670000'));
   expect(new Set(rows.map(r => r.junior.id)).size).toBe(10);
-  expect(s.map(x => rows.filter(r => r.senior.id === x.id).length).sort()).toEqual([3, 3, 4]);
+  expect(load(s, rows).sort()).toEqual([3, 3, 4]);
+});
+
+test('capacity is respected: everyone gets one before anyone gets a second', () => {
+  const s = [...people(2, '660000', 1), ...people(2, '660001', 3)];
+  expect(load(s, pair(s, people(4, '670000')))).toEqual([1, 1, 1, 1]);
+  const seven = load(s, pair(s, people(7, '670000')));
+  expect(seven.slice(0, 2)).toEqual([1, 1]);
+  expect(seven.slice(2).sort()).toEqual([2, 3]);
+  expect(load(s, pair(s, people(8, '670000')))).toEqual([1, 1, 3, 3]);
+  expect(() => pair(s, people(9, '670000'))).toThrow();
 });

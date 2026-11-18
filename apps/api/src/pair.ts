@@ -1,22 +1,30 @@
 // Random pairing. Usage: bun src/pair.ts seniors.csv juniors.csv [--force]
-// Each CSV line: student_id[,name]. Juniors are spread round-robin over shuffled
-// seniors, so every senior gets floor/ceil(juniors/seniors) juniors.
+// Each CSV line: student_id[,name][,max_juniors]. max_juniors (default 1) only
+// matters for seniors: each junior = one hint set the senior writes.
+// Juniors are dealt in rounds over shuffled seniors still under capacity, so load stays balanced.
 import { randomInt } from 'node:crypto';
 import { sql, migrate } from './db';
 
-type Row = { id: string; name: string };
+type Row = { id: string; name: string; cap: number };
 
 export function parse(text: string): Row[] {
   return text.split(/\r?\n/).map(l => {
     const c = l.indexOf(',');
-    return c < 0 ? { id: l.trim(), name: '' } : { id: l.slice(0, c).trim(), name: l.slice(c + 1).trim() };
+    if (c < 0) return { id: l.trim(), name: '', cap: 1 };
+    const rest = l.slice(c + 1).trim(), m = rest.match(/^(?:(.*),)?\s*([0-9]+)$/);
+    return { id: l.slice(0, c).trim(), name: m ? (m[1] ?? '').trim() : rest, cap: m ? Number(m[2]) : 1 };
   }).filter(r => /^[0-9]{8,11}$/.test(r.id));
 }
 
 export function pair(seniors: Row[], juniors: Row[]) {
   const shuffle = <T>(a: T[]) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j]!, a[i]!]; } return a; };
-  const s = shuffle(seniors), j = shuffle(juniors);
-  return j.map((jr, i) => ({ junior: jr, senior: s[i % s.length]! }));
+  const s = shuffle(seniors), j = shuffle(juniors), slots: Row[] = [];
+  for (let round = 0; slots.length < j.length; round++) {
+    const open = s.filter(x => x.cap > round);
+    if (!open.length) throw new Error(`${j.length} juniors but seniors can only take ${slots.length}`);
+    slots.push(...open);
+  }
+  return j.map((jr, i) => ({ junior: jr, senior: slots[i]! }));
 }
 
 if (import.meta.main) {
@@ -34,7 +42,8 @@ if (import.meta.main) {
     console.error(`pairs already has ${n} rows. Re-pairing DELETES all hints. Add --force to proceed.`);
     process.exit(1);
   }
-  const rows = pair(seniors, juniors);
+  let rows: ReturnType<typeof pair>;
+  try { rows = pair(seniors, juniors); } catch (e) { console.error((e as Error).message); process.exit(1); }
   await sql.begin(async tx => {
     await tx`DELETE FROM pairs`;
     for (const { junior, senior } of rows)
