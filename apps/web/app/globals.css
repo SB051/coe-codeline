@@ -1,0 +1,113 @@
+:root {
+  --ink: #0a0a0a;
+  --paper: #fafaf8;
+  --white: #ffffff;
+  --muted: #6b6b6b;
+  --line: #d9d9d6;
+  --hair: 1px solid var(--line);
+  --serif: var(--font-serif), 'Noto Serif Thai', Georgia, serif;
+  --sans: var(--font-sans), 'IBM Plex Sans Thai', system-ui, sans-serif;
+  --mono: var(--font-mono), ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; margin: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-weight: 400;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--ink); color: var(--paper); }
+
+.shell { min-height: 100dvh; display: flex; flex-direction: column; max-width: 880px; margin: 0 auto; padding: 0 24px; }
+.top, .foot { display: flex; justify-content: space-between; padding: 22px 0; }
+.top { border-bottom: var(--hair); }
+.foot { margin-top: auto; border-top: var(--hair); justify-content: center; }
+
+.eyebrow { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; font-weight: 500; }
+.latin { letter-spacing: 0.18em; font-size: 11px; }
+.dim { opacity: 0.6; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); font-size: 13px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.note { font-size: 14px; margin: -8px 0 28px; }
+
+/* Login */
+.login { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 72px 0; max-width: 420px; }
+.display { font-family: var(--serif); font-weight: 300; font-size: clamp(64px, 16vw, 120px); line-height: 1.15; letter-spacing: -0.02em; margin: 12px 0 4px; }
+.lede { font-family: var(--serif); font-size: 18px; color: var(--muted); }
+.login-form { display: flex; flex-direction: column; gap: 10px; margin-top: 56px; }
+.login-form input {
+  font: 400 28px/1.3 var(--mono); letter-spacing: 0.08em; color: var(--ink);
+  background: transparent; border: 0; border-bottom: 1.5px solid var(--ink); border-radius: 0;
+  padding: 8px 0 10px; outline: none;
+}
+.login-form input::placeholder { color: #c4c4c0; }
+.login-form .btn { margin-top: 24px; }
+.error { color: var(--ink); font-size: 14px; border-left: 2px solid var(--ink); padding-left: 10px; }
+
+.btn {
+  font: 500 15px/1 var(--sans); letter-spacing: 0.04em;
+  background: var(--ink); color: var(--paper); border: 1px solid var(--ink);
+  padding: 16px 28px; cursor: pointer; transition: background .2s, color .2s;
+}
+.btn:hover:not(:disabled) { background: var(--paper); color: var(--ink); }
+.btn:disabled { opacity: 0.3; cursor: default; }
+.btn:focus-visible, .link:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.link { background: none; border: 0; padding: 0; font: 400 14px var(--sans); color: var(--muted); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.link:hover { color: var(--ink); }
+
+/* Dashboard */
+.dash { padding: 56px 0 96px; }
+.hello { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 40px; border-bottom: var(--hair); }
+.title { font-family: var(--serif); font-weight: 500; font-size: clamp(32px, 7vw, 48px); line-height: 1.25; margin: 6px 0 2px; }
+.block { padding-top: 64px; }
+.section-title { display: flex; flex-direction: column; gap: 6px; font-family: var(--serif); font-weight: 500; font-size: 28px; margin-bottom: 28px; }
+
+.hints { list-style: none; padding: 0; display: grid; gap: 12px; }
+.hint { padding: 28px; min-height: 168px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; border: 1px solid var(--ink); }
+.hint.locked { background: var(--ink); color: var(--paper); }
+.hint.open { background: var(--white); animation: reveal .8s ease both; }
+.hint-head { display: flex; justify-content: space-between; align-items: baseline; }
+.numeral { font-family: var(--serif); font-size: 28px; font-weight: 300; }
+.hint-text { font-family: var(--serif); font-size: 22px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.count { font-size: 26px; letter-spacing: 0.06em; white-space: nowrap; }
+.days { font-family: var(--serif); font-weight: 300; font-size: 40px; line-height: 1.2; margin-top: 6px; }
+@keyframes reveal { from { opacity: 0; transform: translateY(6px); } }
+
+.reveal { margin-top: 12px; padding: 40px 28px; border: var(--hair); text-align: center; background: var(--white); }
+.reveal.open { border-color: var(--ink); }
+.display-sm { font-family: var(--serif); font-weight: 300; font-size: clamp(32px, 8vw, 52px); line-height: 1.3; margin: 10px 0 6px; }
+.veiled { letter-spacing: 0.3em; color: #bdbdb9; }
+
+.editor { background: var(--white); border: var(--hair); padding: 28px; margin-bottom: 16px; }
+.editor-head { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 20px; border-bottom: var(--hair); margin-bottom: 8px; }
+.title-sm { font-family: var(--serif); font-weight: 500; font-size: 24px; margin-top: 4px; }
+.field { padding: 18px 0; border-bottom: var(--hair); }
+.field-label { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; font-weight: 500; margin-bottom: 8px; }
+.numeral-sm { font-family: var(--serif); font-weight: 300; display: inline-block; min-width: 32px; }
+.field textarea {
+  width: 100%; resize: vertical; font: 400 17px/1.6 var(--serif); color: var(--ink);
+  background: transparent; border: 0; padding: 4px 0; outline: none;
+}
+.field textarea::placeholder { color: #bdbdb9; }
+.field.locked textarea { color: var(--muted); cursor: default; }
+.field.locked .eyebrow::before { content: '● '; }
+.editor-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-top: 20px; }
+.status { font-size: 13px; color: var(--muted); }
+.status.error { color: var(--ink); font-weight: 500; }
+
+.loading { flex: 1; }
+
+@media (min-width: 720px) {
+  .hints { grid-template-columns: repeat(3, 1fr); }
+  .hint { min-height: 240px; }
+}
+@media (max-width: 480px) {
+  .shell { padding: 0 16px; }
+  .hint, .editor { padding: 22px; }
+  .hello { flex-direction: column; align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { .hint.open { animation: none; } }

@@ -1,0 +1,13 @@
+{
+  "name": "@codeline/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --env-file=../../.env --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "pair": "bun --env-file=../../.env src/pair.ts",
+    "test": "bun test"
+  },
+  "dependencies": { "elysia": "^1.4.32" },
+  "devDependencies": { "@types/bun": "latest", "typescript": "^5.9.3" }
+}

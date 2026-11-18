@@ -1,0 +1,11 @@
+{
+  "name": "coe-codeline",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev:api": "bun --filter @codeline/api dev",
+    "dev:web": "bun --filter @codeline/web dev",
+    "test": "bun --filter @codeline/api test"
+  },
+  "packageManager": "bun@1.3.14"
+}
