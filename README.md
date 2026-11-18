@@ -13,6 +13,7 @@
 - `apps/web` — Next.js, เรียก `/api/*` ผ่าน rewrite ไป `http://api:3001`
 - ข้อความคำใบ้ที่ยังไม่ถึงเวลา และตัวตนพี่รหัส ไม่ถูกส่งออกจากเซิร์ฟเวอร์ก่อนเวลา
 - คำใบ้ที่เปิดแล้วแก้ไม่ได้ (API ตอบ 409)
+- คำใบ้แต่ละข้อเป็นข้อความหรือรูปก็ได้ รูปเก็บใน Cloudflare R2 (bucket private) ตั้ง `S3_*` ใน `.env` — API ตรวจสิทธิ์/เวลาเปิดก่อน redirect ไป presigned URL อายุ 5 นาที ไม่ตั้ง = ปิดอัปโหลดรูป
 
 ## Deploy (home server)
 
@@ -47,6 +48,8 @@ docker compose exec api bun src/pair.ts /data/seniors.csv /data/juniors.csv
 
 ```sh
 docker run -d --name codeline-pg -e POSTGRES_USER=codeline -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=codeline -p 5433:5432 postgres:17-alpine
+# optional: MinIO แทน R2 สำหรับคำใบ้รูป → ใน .env ตั้ง S3_ENDPOINT=http://localhost:9100 S3_BUCKET=codeline S3_ACCESS_KEY_ID=codeline S3_SECRET_ACCESS_KEY=codeline-dev
+docker run -d --name codeline-s3 -p 127.0.0.1:9100:9000 -e MINIO_ROOT_USER=codeline -e MINIO_ROOT_PASSWORD=codeline-dev --entrypoint sh minio/minio -c 'mkdir -p /data/codeline && minio server /data'
 cp .env.example .env && bun install
 bun run dev:api   # :3001
 bun run dev:web   # :3000

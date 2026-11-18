@@ -18,4 +18,6 @@ export async function migrate() {
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (junior_id, idx)
   )`;
+  // R2 object key; when set the hint is an image and text is ''.
+  await sql`ALTER TABLE hints ADD COLUMN IF NOT EXISTS image text`;
 }

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { parse, pair } from './pair';
+import { imageType } from './image';
 
 test('parse skips header/blank/invalid lines, keeps names with commas, reads capacity', () => {
   expect(parse('id,name\n6701000001,ก ข\n\n6701000002,Doe, Jr.\n6701000003,ค ง,3\n6701000004,2\n123')).toEqual([
@@ -28,4 +29,12 @@ test('capacity is respected: everyone gets one before anyone gets a second', () 
   expect(seven.slice(2).sort()).toEqual([2, 3]);
   expect(load(s, pair(s, people(8, '670000')))).toEqual([1, 1, 3, 3]);
   expect(() => pair(s, people(9, '670000'))).toThrow();
+});
+
+test('imageType sniffs magic bytes', () => {
+  const b = (...x: (number | string)[]) => new Uint8Array(x.flatMap(v => typeof v === 'string' ? [...v].map(c => c.charCodeAt(0)) : [v]));
+  expect(imageType(b(0xff, 0xd8, 0xff, 0xe0))).toBe('image/jpeg');
+  expect(imageType(b(0x89, 'PNG\r\n'))).toBe('image/png');
+  expect(imageType(b('RIFF', 0, 0, 0, 0, 'WEBP'))).toBe('image/webp');
+  expect(imageType(b('<html>'))).toBeNull();
 });

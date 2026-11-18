@@ -1,5 +1,7 @@
 import { Elysia, t } from 'elysia';
+import { s3 } from 'bun';
 import { sql, migrate } from './db';
+import { imageType } from './image';
 
 const SECRET = process.env.SESSION_SECRET;
 if (!SECRET || SECRET.length < 32) throw new Error('SESSION_SECRET must be set (>= 32 chars)');
@@ -11,7 +13,12 @@ export const SENIOR_REVEAL = Date.parse(process.env.SENIOR_REVEAL_AT ?? '2026-12
 if (Number.isNaN(SENIOR_REVEAL)) throw new Error('SENIOR_REVEAL_AT is not a valid date');
 
 const ID = t.String({ pattern: '^[0-9]{8,11}$' });
+// Literal strings, not t.Numeric: numeric param coercion throws in Elysia 1.4.32 on Bun 1.3.
+const HINT_PARAMS = t.Object({ junior: ID, idx: t.Union([t.Literal('0'), t.Literal('1'), t.Literal('2')]) });
 const MAX_HINT = 500;
+const MAX_IMAGE = 8 * 1024 * 1024;
+// Bun's s3 client reads S3_ENDPOINT/S3_BUCKET/S3_ACCESS_KEY_ID/S3_SECRET_ACCESS_KEY (Cloudflare R2).
+const IMAGES = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'].every(k => process.env[k]);
 
 // shortcut: in-memory per-IP limiter, resets on restart; fine for one API instance.
 const attempts = new Map<string, { n: number; reset: number }>();
@@ -23,11 +30,27 @@ function limited(ip: string) {
 
 type Pair = { junior_id: string; junior_name: string; senior_id: string; senior_name: string };
 
+type HintRow = { text: string; image: string | null; updated_at: Date };
+
 async function hintsOf(junior: string) {
-  const out: (string | null)[] = [null, null, null];
-  for (const r of await sql`SELECT idx, text FROM hints WHERE junior_id = ${junior}`) out[r.idx] = r.text;
+  const out: (HintRow | null)[] = [null, null, null];
+  for (const r of await sql`SELECT idx, text, image, updated_at FROM hints WHERE junior_id = ${junior}`) out[r.idx] = r;
   return out;
 }
+
+// R2 keys stay server-side; clients load images via GET /hints/:junior/:idx/image.
+const view = (h: HintRow | null) => h && (h.text || h.image) ? { text: h.text, image: !!h.image, v: +h.updated_at } : null;
+
+// Only the junior's senior may edit, and only before that hint is revealed
+// (frozen so juniors never see it change). idx -1 = ownership check only.
+async function editable(user: string, junior: string, idx: number) {
+  const [pair] = await sql`SELECT 1 FROM pairs WHERE junior_id = ${junior} AND senior_id = ${user}`;
+  if (!pair) return { code: 403, error: 'ไม่ใช่น้องรหัสของคุณ' } as const;
+  if (idx >= 0 && Date.now() >= HINT_REVEAL[idx]!) return { code: 409, error: `คำใบ้ที่ ${idx + 1} เปิดเผยแล้ว แก้ไขไม่ได้` } as const;
+  return null;
+}
+
+const dropImage = (key: string | null | undefined) => { if (key) s3.delete(key).catch(e => console.error('r2 delete', key, e)); };
 
 async function me(id: string) {
   const now = Date.now();
@@ -37,11 +60,11 @@ async function me(id: string) {
   const name = self ? (self.junior_id === id ? self.junior_name : self.senior_name) : '';
 
   return {
-    id, name, now, hintReveal: HINT_REVEAL, seniorReveal: SENIOR_REVEAL,
-    asSenior: await Promise.all(juniors.map(async p => ({ id: p.junior_id, name: p.junior_name, hints: await hintsOf(p.junior_id) }))),
+    id, name, now, hintReveal: HINT_REVEAL, seniorReveal: SENIOR_REVEAL, images: IMAGES,
+    asSenior: await Promise.all(juniors.map(async p => ({ id: p.junior_id, name: p.junior_name, hints: (await hintsOf(p.junior_id)).map(view) }))),
     // Unrevealed hint text and the senior's identity never leave the server early.
     asJunior: mine ? {
-      hints: (await hintsOf(id)).map((text, i) => (now >= HINT_REVEAL[i]! ? text : null)),
+      hints: (await hintsOf(id)).map((h, i) => (now >= HINT_REVEAL[i]! ? view(h) : null)),
       senior: now >= SENIOR_REVEAL ? { id: mine.senior_id, name: mine.senior_name } : null,
     } : null,
   };
@@ -69,24 +92,56 @@ export const app = new Elysia({ cookie: { secrets: SECRET, sign: ['sid'] } })
     })
     .get('/me', ({ user }) => me(user))
     .put('/hints/:junior', async ({ user, params: { junior }, body, status }) => {
-      const [pair] = await sql`SELECT 1 FROM pairs WHERE junior_id = ${junior} AND senior_id = ${user}`;
-      if (!pair) return status(403, { error: 'ไม่ใช่น้องรหัสของคุณ' });
-      const now = Date.now(), current = await hintsOf(junior);
+      const current = await hintsOf(junior);
       const next = body.hints.map(h => h.trim().slice(0, MAX_HINT));
-      for (let i = 0; i < 3; i++) {
-        if (next[i] === (current[i] ?? '')) continue;
-        // Revealed hints are frozen so juniors never see them change.
-        if (now >= HINT_REVEAL[i]!) return status(409, { error: `คำใบ้ที่ ${i + 1} เปิดเผยแล้ว แก้ไขไม่ได้` });
+      // An image hint has text ''; sending '' leaves it alone, sending text replaces the image.
+      const changed = [0, 1, 2].filter(i => next[i] !== (current[i]?.text ?? ''));
+      for (const i of changed.length ? changed : [-1]) {
+        const no = await editable(user, junior, i);
+        if (no) return status(no.code, { error: no.error });
       }
       await sql.begin(async tx => {
-        for (let i = 0; i < 3; i++) {
-          if (next[i] === (current[i] ?? '')) continue;
+        for (const i of changed)
           await tx`INSERT INTO hints (junior_id, idx, text) VALUES (${junior}, ${i}, ${next[i]})
-            ON CONFLICT (junior_id, idx) DO UPDATE SET text = excluded.text, updated_at = now()`;
-        }
+            ON CONFLICT (junior_id, idx) DO UPDATE SET text = excluded.text, image = NULL, updated_at = now()`;
       });
+      for (const i of changed) dropImage(current[i]?.image);
       return me(user);
-    }, { params: t.Object({ junior: ID }), body: t.Object({ hints: t.Array(t.String({ maxLength: 2000 }), { minItems: 3, maxItems: 3 }) }) }));
+    }, { params: t.Object({ junior: ID }), body: t.Object({ hints: t.Array(t.String({ maxLength: 2000 }), { minItems: 3, maxItems: 3 }) }) })
+    .post('/hints/:junior/:idx/image', async ({ user, params: { junior, idx: raw }, body: { file }, status }) => {
+      const idx = Number(raw);
+      if (!IMAGES) return status(503, { error: 'ยังไม่เปิดให้อัปโหลดรูป' });
+      const no = await editable(user, junior, idx);
+      if (no) return status(no.code, { error: no.error });
+      if (file.size > MAX_IMAGE) return status(413, { error: 'รูปใหญ่เกิน 8 MB' });
+      const bytes = new Uint8Array(await file.arrayBuffer()), type = imageType(bytes);
+      if (!type) return status(415, { error: 'รองรับเฉพาะรูป JPG, PNG, WebP หรือ GIF' });
+      // Random key: replacing never reuses a cached URL, and keys can't be guessed.
+      const key = `hints/${junior}/${idx}-${crypto.randomUUID()}`;
+      await s3.write(key, bytes, { type });
+      const [old] = await sql`SELECT image FROM hints WHERE junior_id = ${junior} AND idx = ${idx}`;
+      await sql`INSERT INTO hints (junior_id, idx, text, image) VALUES (${junior}, ${idx}, '', ${key})
+        ON CONFLICT (junior_id, idx) DO UPDATE SET text = '', image = excluded.image, updated_at = now()`;
+      dropImage(old?.image);
+      return me(user);
+    }, { params: HINT_PARAMS, body: t.Object({ file: t.File() }) })
+    .delete('/hints/:junior/:idx/image', async ({ user, params: { junior, idx: raw }, status }) => {
+      const idx = Number(raw);
+      const no = await editable(user, junior, idx);
+      if (no) return status(no.code, { error: no.error });
+      const [old] = await sql`DELETE FROM hints WHERE junior_id = ${junior} AND idx = ${idx} AND image IS NOT NULL RETURNING image`;
+      dropImage(old?.image);
+      return me(user);
+    }, { params: HINT_PARAMS })
+    .get('/hints/:junior/:idx/image', async ({ user, params: { junior, idx: raw }, status, redirect }) => {
+      const idx = Number(raw);
+      const [h] = await sql`SELECT h.image, p.senior_id FROM hints h JOIN pairs p USING (junior_id)
+        WHERE h.junior_id = ${junior} AND h.idx = ${idx}`;
+      // Same rule as /me: the senior always, the junior only once revealed.
+      const allowed = h?.image && (h.senior_id === user || (junior === user && Date.now() >= HINT_REVEAL[idx]!));
+      if (!allowed || !IMAGES) return status(404, { error: 'ไม่พบรูป' });
+      return redirect(s3.presign(h.image, { expiresIn: 300 }), 302);
+    }, { params: HINT_PARAMS }));
 
 if (import.meta.main) {
   await migrate();

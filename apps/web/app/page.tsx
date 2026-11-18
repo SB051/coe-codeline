@@ -2,11 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+type Hint = { text: string; image: boolean; v: number } | null;
 type Me = {
-  id: string; name: string; now: number; hintReveal: number[]; seniorReveal: number;
-  asSenior: { id: string; name: string; hints: (string | null)[] }[];
-  asJunior: { hints: (string | null)[]; senior: { id: string; name: string } | null } | null;
+  id: string; name: string; now: number; hintReveal: number[]; seniorReveal: number; images: boolean;
+  asSenior: { id: string; name: string; hints: Hint[] }[];
+  asJunior: { hints: Hint[]; senior: { id: string; name: string } | null } | null;
 };
+
+const MAX_IMAGE = 8 * 1024 * 1024;
+const imgSrc = (junior: string, i: number, h: NonNullable<Hint>) => `/api/hints/${junior}/${i}/image?v=${h.v}`;
 
 const ROMAN = ['I', 'II', 'III'];
 const fmtDate = (t: number) => new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }).format(t) + ' น.';
@@ -19,7 +23,8 @@ function countdown(ms: number) {
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(`/api${path}`, { ...init, headers: { 'content-type': 'application/json' } });
+  // FormData sets its own multipart content-type.
+  const r = await fetch(`/api${path}`, { ...init, headers: typeof init?.body === 'string' ? { 'content-type': 'application/json' } : undefined });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(body.error ?? 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง'), { status: r.status });
   return body as T;
@@ -119,7 +124,7 @@ function JuniorView({ me, now }: { me: Me; now: number }) {
       <h2 className="section-title"><span className="eyebrow">ส่วนที่ 01</span>คำใบ้จากพี่รหัส</h2>
       <ol className="hints">
         {me.hintReveal.map((t, i) => {
-          const open = now >= t;
+          const open = now >= t, h = j.hints[i];
           return (
             <li key={i} className={`hint ${open ? 'open' : 'locked'}`}>
               <div className="hint-head">
@@ -127,7 +132,9 @@ function JuniorView({ me, now }: { me: Me; now: number }) {
                 <span className="eyebrow">{fmtDate(t)}</span>
               </div>
               {open
-                ? j.hints[i] ? <p className="hint-text">{j.hints[i]}</p> : <p className="muted">พี่รหัสยังไม่ได้เขียนคำใบ้นี้</p>
+                ? !h ? <p className="muted">พี่รหัสยังไม่ได้เขียนคำใบ้นี้</p>
+                  : h.image ? <img className="hint-img" src={imgSrc(me.id, i, h)} alt={`คำใบ้ที่ ${i + 1} จากพี่รหัส`} />
+                  : <p className="hint-text">{h.text}</p>
                 : <div>
                     <p className="eyebrow dim">เปิดเผยในอีก</p>
                     {t - now >= 86400000 && <p className="days">{Math.floor((t - now) / 86400000)} วัน</p>}
@@ -152,26 +159,40 @@ function SeniorView({ me, now, onChange }: { me: Me; now: number; onChange: (m: 
   return (
     <section className="block">
       <h2 className="section-title"><span className="eyebrow">ส่วนที่ {me.asJunior ? '02' : '01'}</span>คำใบ้ถึงน้องรหัส</h2>
-      <p className="muted note">คำใบ้แต่ละข้อแก้ไขได้จนถึงเวลาเปิดเผย หลังจากนั้นจะล็อกถาวร</p>
+      <p className="muted note">
+        คำใบ้แต่ละข้อแก้ไขได้จนถึงเวลาเปิดเผย หลังจากนั้นจะล็อกถาวร{me.images && ' · พิมพ์ข้อความหรืออัปโหลดรูปแทนก็ได้'}
+        {me.asSenior.length > 1 && ` · น้องรหัส ${me.asSenior.length} คน = คำใบ้ ${me.asSenior.length} ชุด`}
+      </p>
       {me.asSenior.map(j => <HintEditor key={j.id} junior={j} me={me} now={now} onChange={onChange} />)}
     </section>
   );
 }
 
 function HintEditor({ junior, me, now, onChange }: { junior: Me['asSenior'][number]; me: Me; now: number; onChange: (m: Me) => void }) {
-  const [draft, setDraft] = useState(() => junior.hints.map(h => h ?? ''));
+  const [draft, setDraft] = useState(() => junior.hints.map(h => h?.text ?? ''));
   const [state, setState] = useState<{ kind: 'idle' | 'saving' | 'saved' | 'error'; msg?: string }>({ kind: 'idle' });
-  const dirty = draft.some((d, i) => d.trim() !== (junior.hints[i] ?? ''));
+  const dirty = draft.some((d, i) => d.trim() !== (junior.hints[i]?.text ?? ''));
 
-  async function save() {
+  // Text save and image upload/remove each return fresh /me; keep other unsaved drafts.
+  async function run(req: Promise<Me>, reset: number[]) {
     setState({ kind: 'saving' });
     try {
-      const m = await api<Me>(`/hints/${junior.id}`, { method: 'PUT', body: JSON.stringify({ hints: draft }) });
+      const m = await req;
       onChange(m);
-      setDraft(m.asSenior.find(x => x.id === junior.id)!.hints.map(h => h ?? ''));
+      const fresh = m.asSenior.find(x => x.id === junior.id)!.hints;
+      setDraft(d => d.map((x, i) => (reset.includes(i) ? fresh[i]?.text ?? '' : x)));
       setState({ kind: 'saved' });
     } catch (e) { setState({ kind: 'error', msg: (e as Error).message }); }
   }
+  const save = () => run(api<Me>(`/hints/${junior.id}`, { method: 'PUT', body: JSON.stringify({ hints: draft }) }), [0, 1, 2]);
+  function upload(i: number, file: File | undefined) {
+    if (!file) return;
+    if (file.size > MAX_IMAGE) return setState({ kind: 'error', msg: 'รูปใหญ่เกิน 8 MB' });
+    const body = new FormData();
+    body.append('file', file);
+    run(api<Me>(`/hints/${junior.id}/${i}/image`, { method: 'POST', body }), [i]);
+  }
+  const removeImage = (i: number) => run(api<Me>(`/hints/${junior.id}/${i}/image`, { method: 'DELETE' }), [i]);
 
   return (
     <article className="editor">
@@ -183,16 +204,34 @@ function HintEditor({ junior, me, now, onChange }: { junior: Me['asSenior'][numb
         <span className="mono muted">{junior.id}</span>
       </header>
       {me.hintReveal.map((t, i) => {
-        const locked = now >= t;
+        const locked = now >= t, h = junior.hints[i], busy = state.kind === 'saving';
+        const picker = (label: string) => (
+          <label className={`link file ${busy ? 'off' : ''}`}>
+            {label}
+            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" disabled={busy}
+              onChange={e => { upload(i, e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+        );
         return (
           <div key={i} className={`field ${locked ? 'locked' : ''}`}>
             <label htmlFor={`h-${junior.id}-${i}`} className="field-label">
               <span><span className="numeral-sm">{ROMAN[i]}</span>คำใบ้ที่ {i + 1}</span>
               <span className="eyebrow">{locked ? 'เปิดเผยแล้ว' : `เปิด ${fmtDate(t)}`}</span>
             </label>
-            <textarea id={`h-${junior.id}-${i}`} rows={2} maxLength={500} readOnly={locked} value={draft[i]}
-              placeholder={locked ? '— ไม่มีคำใบ้ —' : 'เขียนคำใบ้…'}
-              onChange={e => { const d = [...draft]; d[i] = e.target.value; setDraft(d); setState({ kind: 'idle' }); }} />
+            {h?.image
+              ? <>
+                  <img id={`h-${junior.id}-${i}`} className="hint-img" src={imgSrc(junior.id, i, h)} alt={`คำใบ้ที่ ${i + 1} (รูป)`} />
+                  {!locked && <div className="field-actions">
+                    {picker('เปลี่ยนรูป')}
+                    <button className="link" disabled={busy} onClick={() => removeImage(i)}>ลบรูป</button>
+                  </div>}
+                </>
+              : <>
+                  <textarea id={`h-${junior.id}-${i}`} rows={2} maxLength={500} readOnly={locked} value={draft[i]}
+                    placeholder={locked ? '— ไม่มีคำใบ้ —' : 'เขียนคำใบ้…'}
+                    onChange={e => { const d = [...draft]; d[i] = e.target.value; setDraft(d); setState({ kind: 'idle' }); }} />
+                  {!locked && me.images && <div className="field-actions">{picker('หรืออัปโหลดรูปแทน')}</div>}
+                </>}
           </div>
         );
       })}
