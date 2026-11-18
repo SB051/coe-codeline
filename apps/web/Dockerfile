@@ -16,6 +16,8 @@ WORKDIR /app
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=build /app/apps/web/.next/standalone ./
 COPY --from=build /app/apps/web/.next/static ./apps/web/.next/static
+# standalone output does not include public/ (logo etc.)
+COPY --from=build /app/apps/web/public ./apps/web/public
 USER bun
 EXPOSE 3000
 CMD ["bun", "apps/web/server.js"]

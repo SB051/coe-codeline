@@ -111,6 +111,27 @@ body {
 
 .loading { flex: 1; }
 
+/* Entry splash: logo wipes up, then shimmers until data is ready, then fades out. */
+.splash {
+  position: fixed; inset: 0; z-index: 10; background: var(--paper);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+  transition: opacity .6s ease, visibility 0s linear 0s;
+}
+.splash.gone { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .6s ease, visibility 0s linear .6s; }
+.splash-logo {
+  width: min(44vw, 200px); aspect-ratio: 1944 / 1584;
+  /* Black source SVG used as a mask so it takes the theme's ink colour. */
+  -webkit-mask: url(/logo-coe.svg) center / contain no-repeat;
+  mask: url(/logo-coe.svg) center / contain no-repeat;
+  background: linear-gradient(105deg, var(--ink) 42%, var(--muted) 50%, var(--ink) 58%) 0 0 / 300% 100%;
+  animation: splash-wipe 1.1s cubic-bezier(.65, 0, .35, 1) both, splash-shine 2.2s ease-in-out 1.1s infinite;
+}
+.splash.gone .splash-logo { transform: scale(1.06); transition: transform .6s ease; }
+.splash-tag { opacity: 0; animation: splash-fade .6s ease .7s forwards; }
+@keyframes splash-wipe { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes splash-shine { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@keyframes splash-fade { to { opacity: 1; } }
+
 @media (min-width: 720px) {
   .hints { grid-template-columns: repeat(3, 1fr); }
   .hint { min-height: 240px; }
@@ -120,4 +141,8 @@ body {
   .hint, .editor { padding: 22px; }
   .hello { flex-direction: column; align-items: flex-start; }
 }
-@media (prefers-reduced-motion: reduce) { .hint.open { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .hint.open, .splash-logo { animation: none; }
+  .splash-tag { animation: none; opacity: 1; }
+  .splash.gone .splash-logo { transform: none; }
+}

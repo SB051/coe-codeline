@@ -33,6 +33,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 export default function Page() {
   const [me, setMe] = useState<Me | null>(null);
   const [ready, setReady] = useState(false);
+  const [intro, setIntro] = useState(true); // splash stays until its reveal animation has played once
   const [now, setNow] = useState(() => Date.now());
   const offset = useRef(0); // server clock - client clock, so countdowns ignore a wrong phone clock
 
@@ -43,6 +44,12 @@ export default function Page() {
   }, []);
 
   useEffect(() => { api<Me>('/me').then(load, () => load(null)); }, [load]);
+  useEffect(() => {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const t = setTimeout(() => setIntro(false), reduce ? 300 : 1400);
+    return () => clearTimeout(t);
+  }, []);
+  const splash = !ready || intro;
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now() + offset.current), 1000);
@@ -59,6 +66,11 @@ export default function Page() {
 
   return (
     <div className="shell">
+      <div className={`splash ${splash ? '' : 'gone'}`} role="status" aria-live="polite" aria-hidden={!splash}>
+        <div className="splash-logo" role="img" aria-label="ภาควิชาวิศวกรรมคอมพิวเตอร์" />
+        <span className="eyebrow latin splash-tag">CoE Codeline</span>
+        <span className="sr-only">{splash ? 'กำลังโหลด' : ''}</span>
+      </div>
       <header className="top">
         <span className="eyebrow latin">Computer Engineering</span>
         <span className="eyebrow latin">Codeline · MMXXVI</span>
