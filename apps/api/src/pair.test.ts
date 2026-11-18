@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { parse, pair } from './pair';
+import { assign, parse, pair } from './pair';
 import { imageType } from './image';
 
 test('parse skips header/blank/invalid lines, keeps names with commas, reads capacity', () => {
@@ -37,4 +37,14 @@ test('imageType sniffs magic bytes', () => {
   expect(imageType(b(0x89, 'PNG\r\n'))).toBe('image/png');
   expect(imageType(b('RIFF', 0, 0, 0, 0, 'WEBP'))).toBe('image/webp');
   expect(imageType(b('<html>'))).toBeNull();
+});
+
+test('assign: drops empty slots of seniors with most slots first, keeps everyone\'s last slot', () => {
+  const sl = (id: string, senior: string, used = false) => ({ id, senior, used });
+  const slots = [sl('R001', 'A'), sl('R002', 'A'), sl('R003', 'A', true), sl('R004', 'B'), sl('R005', 'C', true)];
+  const kept = (k: number) => assign(slots, people(k, '680000')).map(r => r.slot).sort();
+  expect(kept(3)).toEqual(['R003', 'R004', 'R005']); // A loses empty slots, B keeps its only one
+  expect(kept(2)).toEqual(['R003', 'R005']); // unavoidable: B (only slot, no hints) goes
+  expect(kept(5)).toEqual(['R001', 'R002', 'R003', 'R004', 'R005']);
+  expect(() => assign(slots, people(6, '680000'))).toThrow();
 });

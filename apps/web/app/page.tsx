@@ -206,14 +206,16 @@ function HintEditor({ junior, me, now, onChange }: { junior: Me['asSenior'][numb
   }
   const removeImage = (i: number) => run(api<Me>(`/hints/${junior.id}/${i}/image`, { method: 'DELETE' }), [i]);
 
+  // Placeholder from pair.ts until the junior list is assigned.
+  const slot = junior.id.startsWith('R');
   return (
     <article className="editor">
       <header className="editor-head">
         <div>
           <p className="eyebrow">น้องรหัส</p>
-          <h3 className="title-sm">{junior.name || junior.id}</h3>
+          <h3 className="title-sm">{slot ? `น้องคนที่ ${Number(junior.id.slice(1))} (รอรายชื่อน้องปี 1)` : junior.name || junior.id}</h3>
         </div>
-        <span className="mono muted">{junior.id}</span>
+        {!slot && <span className="mono muted">{junior.id}</span>}
       </header>
       {me.hintReveal.map((t, i) => {
         const locked = now >= t, h = junior.hints[i], busy = state.kind === 'saving';

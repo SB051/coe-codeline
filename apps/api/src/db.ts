@@ -20,4 +20,7 @@ export async function migrate() {
   )`;
   // R2 object key; when set the hint is an image and text is ''.
   await sql`ALTER TABLE hints ADD COLUMN IF NOT EXISTS image text`;
+  // Placeholder slots get renamed to real junior ids; hints must follow.
+  await sql`ALTER TABLE hints DROP CONSTRAINT IF EXISTS hints_junior_id_fkey,
+    ADD CONSTRAINT hints_junior_id_fkey FOREIGN KEY (junior_id) REFERENCES pairs (junior_id) ON DELETE CASCADE ON UPDATE CASCADE`;
 }

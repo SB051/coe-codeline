@@ -13,8 +13,10 @@ export const SENIOR_REVEAL = Date.parse(process.env.SENIOR_REVEAL_AT ?? '2026-12
 if (Number.isNaN(SENIOR_REVEAL)) throw new Error('SENIOR_REVEAL_AT is not a valid date');
 
 const ID = t.String({ pattern: '^[0-9]{8,11}$' });
+// Hint routes also accept placeholder slots (R001…) from pair.ts; login stays ID-only.
+const JUNIOR = t.String({ pattern: '^([0-9]{8,11}|R[0-9]{3})$' });
 // Literal strings, not t.Numeric: numeric param coercion throws in Elysia 1.4.32 on Bun 1.3.
-const HINT_PARAMS = t.Object({ junior: ID, idx: t.Union([t.Literal('0'), t.Literal('1'), t.Literal('2')]) });
+const HINT_PARAMS = t.Object({ junior: JUNIOR, idx: t.Union([t.Literal('0'), t.Literal('1'), t.Literal('2')]) });
 const MAX_HINT = 500;
 const MAX_IMAGE = 10 * 1024 * 1024;
 // Bun's s3 client reads S3_ENDPOINT/S3_BUCKET/S3_ACCESS_KEY_ID/S3_SECRET_ACCESS_KEY (Cloudflare R2).
@@ -107,7 +109,7 @@ export const app = new Elysia({ cookie: { secrets: SECRET, sign: ['sid'] } })
       });
       for (const i of changed) dropImage(current[i]?.image);
       return me(user);
-    }, { params: t.Object({ junior: ID }), body: t.Object({ hints: t.Array(t.String({ maxLength: 2000 }), { minItems: 3, maxItems: 3 }) }) })
+    }, { params: t.Object({ junior: JUNIOR }), body: t.Object({ hints: t.Array(t.String({ maxLength: 2000 }), { minItems: 3, maxItems: 3 }) }) })
     .post('/hints/:junior/:idx/image', async ({ user, params: { junior, idx: raw }, body: { file }, status }) => {
       const idx = Number(raw);
       if (!IMAGES) return status(503, { error: 'ยังไม่เปิดให้อัปโหลดรูป' });
