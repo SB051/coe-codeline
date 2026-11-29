@@ -224,7 +224,7 @@ function HintEditor({ junior, me, now, onChange }: { junior: Me['asSenior'][numb
         {!slot && <span className="mono muted">{junior.id}</span>}
       </header>
       {me.hintReveal.map((t, i) => {
-        const locked = now >= t, h = junior.hints[i], busy = state.kind === 'saving';
+        const h = junior.hints[i], locked = now >= t && !!h, busy = state.kind === 'saving';
         const picker = (label: string) => (
           <label className={`link file ${busy ? 'off' : ''}`}>
             {label}
@@ -236,7 +236,7 @@ function HintEditor({ junior, me, now, onChange }: { junior: Me['asSenior'][numb
           <div key={i} className={`field ${locked ? 'locked' : ''}`}>
             <label htmlFor={`h-${junior.id}-${i}`} className="field-label">
               <span><span className="numeral-sm">{ROMAN[i]}</span>คำใบ้ที่ {i + 1}</span>
-              <span className="eyebrow">{locked ? 'เปิดเผยแล้ว' : `เปิด ${fmtDate(t)}`}</span>
+              <span className="eyebrow">{now >= t ? 'เปิดเผยแล้ว' : `เปิด ${fmtDate(t)}`}</span>
             </label>
             {h?.image
               ? <>

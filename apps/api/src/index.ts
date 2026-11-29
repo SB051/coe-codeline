@@ -47,11 +47,12 @@ async function hintsOf(junior: string) {
 const view = (h: HintRow | null) => h && (h.text || h.image) ? { text: h.text, image: !!h.image, v: +h.updated_at } : null;
 
 // Only the junior's senior may edit, and only before that hint is revealed
-// (frozen so juniors never see it change). idx -1 = ownership check only.
-async function editable(user: string, junior: string, idx: number) {
+// (frozen so juniors never see it change); a revealed hint that is still empty may be filled in.
+// idx -1 = ownership check only.
+async function editable(user: string, junior: string, idx: number, filled: boolean) {
   const [pair] = await sql`SELECT 1 FROM pairs WHERE junior_id = ${junior} AND senior_id = ${user}`;
   if (!pair) return { code: 403, error: 'ไม่ใช่น้องรหัสของคุณ' } as const;
-  if (idx >= 0 && Date.now() >= HINT_REVEAL[idx]!) return { code: 409, error: `คำใบ้ที่ ${idx + 1} เปิดเผยแล้ว แก้ไขไม่ได้` } as const;
+  if (idx >= 0 && filled && Date.now() >= HINT_REVEAL[idx]!) return { code: 409, error: `คำใบ้ที่ ${idx + 1} เปิดเผยแล้ว แก้ไขไม่ได้` } as const;
   return null;
 }
 
@@ -82,9 +83,13 @@ export const app = new Elysia({ cookie: { secrets: SECRET, sign: ['sid'] } })
   .post('/login', async ({ body, cookie, request, server, status }) => {
     const ip = request.headers.get('cf-connecting-ip') ?? server?.requestIP(request)?.address ?? '?';
     if (limited(ip)) return status(429, { error: 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่' });
-    if (body.id.startsWith('68') && body.password !== SENIOR_PASSWORD) return status(401, { error: 'รหัสผ่านไม่ถูกต้อง' });
-    const [hit] = await sql`SELECT 1 FROM pairs WHERE junior_id = ${body.id} OR senior_id = ${body.id} LIMIT 1`;
-    if (!hit) return status(404, { error: 'ไม่พบรหัสนี้ในสายรหัส' });
+    const wrong = body.password !== SENIOR_PASSWORD;
+    // Prefix check first so 68 IDs can't be probed without the password.
+    if (body.id.startsWith('68') && wrong) return status(401, { error: 'รหัสผ่านไม่ถูกต้อง' });
+    // bool_or: null = not in pairs; true = a senior, whatever the ID prefix.
+    const [{ senior }] = await sql`SELECT bool_or(senior_id = ${body.id}) AS senior FROM pairs WHERE junior_id = ${body.id} OR senior_id = ${body.id}`;
+    if (senior === null) return status(404, { error: 'ไม่พบรหัสนี้ในสายรหัส' });
+    if (senior && wrong) return status(401, { error: 'รหัสผ่านไม่ถูกต้อง' });
     cookie.sid!.set({ value: body.id, httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: 60 * 60 * 24 * 30 });
     return me(body.id);
   }, { body: t.Object({ id: ID, password: t.Optional(t.String({ maxLength: 200 })) }) })
@@ -103,7 +108,7 @@ export const app = new Elysia({ cookie: { secrets: SECRET, sign: ['sid'] } })
       // An image hint has text ''; sending '' leaves it alone, sending text replaces the image.
       const changed = [0, 1, 2].filter(i => next[i] !== (current[i]?.text ?? ''));
       for (const i of changed.length ? changed : [-1]) {
-        const no = await editable(user, junior, i);
+        const no = await editable(user, junior, i, !!view(current[i] ?? null));
         if (no) return status(no.code, { error: no.error });
       }
       await sql.begin(async tx => {
@@ -117,7 +122,8 @@ export const app = new Elysia({ cookie: { secrets: SECRET, sign: ['sid'] } })
     .post('/hints/:junior/:idx/image', async ({ user, params: { junior, idx: raw }, body: { file }, status }) => {
       const idx = Number(raw);
       if (!IMAGES) return status(503, { error: 'ยังไม่เปิดให้อัปโหลดรูป' });
-      const no = await editable(user, junior, idx);
+      const [old] = await sql`SELECT image, text FROM hints WHERE junior_id = ${junior} AND idx = ${idx}`;
+      const no = await editable(user, junior, idx, !!(old?.image || old?.text));
       if (no) return status(no.code, { error: no.error });
       if (file.size > MAX_IMAGE) return status(413, { error: 'รูปใหญ่เกิน 10 MB' });
       const bytes = new Uint8Array(await file.arrayBuffer()), type = imageType(bytes);
@@ -125,7 +131,6 @@ export const app = new Elysia({ cookie: { secrets: SECRET, sign: ['sid'] } })
       // Random key: replacing never reuses a cached URL, and keys can't be guessed.
       const key = `hints/${junior}/${idx}-${crypto.randomUUID()}`;
       await s3.write(key, bytes, { type });
-      const [old] = await sql`SELECT image FROM hints WHERE junior_id = ${junior} AND idx = ${idx}`;
       await sql`INSERT INTO hints (junior_id, idx, text, image) VALUES (${junior}, ${idx}, '', ${key})
         ON CONFLICT (junior_id, idx) DO UPDATE SET text = '', image = excluded.image, updated_at = now()`;
       dropImage(old?.image);
@@ -133,7 +138,7 @@ export const app = new Elysia({ cookie: { secrets: SECRET, sign: ['sid'] } })
     }, { params: HINT_PARAMS, body: t.Object({ file: t.File() }) })
     .delete('/hints/:junior/:idx/image', async ({ user, params: { junior, idx: raw }, status }) => {
       const idx = Number(raw);
-      const no = await editable(user, junior, idx);
+      const no = await editable(user, junior, idx, true);
       if (no) return status(no.code, { error: no.error });
       const [old] = await sql`DELETE FROM hints WHERE junior_id = ${junior} AND idx = ${idx} AND image IS NOT NULL RETURNING image`;
       dropImage(old?.image);
